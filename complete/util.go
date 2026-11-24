@@ -12,6 +12,10 @@ import (
 // names, flag names, and completion type identifiers.
 var shellSafeRe = regexp.MustCompile(`^[a-zA-Z0-9._@-]+$`)
 
+// soleArgRe matches a sole argument: shell-safe characters plus "+", not
+// starting with "-" so it never reads as a flag.
+var soleArgRe = regexp.MustCompile(`^[a-zA-Z0-9._@+][a-zA-Z0-9._@+-]*$`)
+
 // ValidateShellSafe checks that s contains only shell-safe characters
 // (alphanumeric, hyphens, underscores, dots, and @). It returns an error
 // if s is empty or contains unsafe characters.
@@ -108,6 +112,11 @@ func ValidateGenerator(g *Generator) error {
 	for _, da := range g.DynamicArgs {
 		if err := ValidateShellSafe(da, "DynamicArgs"); err != nil {
 			return err
+		}
+	}
+	for _, sa := range g.SoleArgs {
+		if !soleArgRe.MatchString(sa.Value) {
+			return fmt.Errorf("SoleArgs contains an invalid value: %q", sa.Value)
 		}
 	}
 	if err := ValidateSpecs(g.Specs); err != nil {

@@ -1,0 +1,137 @@
+#compdef myapp
+
+autoload -U is-at-least
+
+_myapp() {
+    typeset -A opt_args
+    typeset -a _arguments_options
+    local ret=1
+
+    if is-at-least 5.2; then
+        _arguments_options=(-s -S -C)
+    else
+        _arguments_options=(-s -C)
+    fi
+
+    local context curcontext="$curcontext" state line
+    local __sole_matched=0
+    if (( CURRENT == 2 )); then
+        local -a __sole_args=(
+            '+update:Update to the latest version'
+            '+version'
+        )
+        _describe -t sole-args 'arguments' __sole_args && __sole_matched=1
+    fi
+    _arguments "${_arguments_options[@]}" : \
+        '(-v --verbose)-v[Verbose output]' \
+        '(-v --verbose)--verbose[Verbose output]' \
+        '1: :->dyn_1' \
+        '2: :->dyn_2' \
+        '*: :->dyn_rest' \
+    && ret=0
+
+    case $state in
+    (dyn_1)
+        local -a __pos=()
+        local __skip_next=0
+        local __after_dd=0
+        local token
+        for ((i=2; i<CURRENT; i++)); do
+            token=${words[i]}
+            if (( __after_dd )); then
+                __pos+=("$token")
+                continue
+            fi
+            if (( __skip_next )); then
+                __skip_next=0
+                continue
+            fi
+            if [[ $token == -- ]]; then
+                __after_dd=1
+                continue
+            fi
+            case $token in
+                (-*)
+                    ;;
+                (*)
+                    __pos+=("$token")
+                    ;;
+            esac
+        done
+        local -a items
+        items=(${(f)"$(myapp --@complete=items 2>/dev/null)"})
+        compadd -a items
+    ;;
+    (dyn_2)
+        local -a __pos=()
+        local __skip_next=0
+        local __after_dd=0
+        local token
+        for ((i=2; i<CURRENT; i++)); do
+            token=${words[i]}
+            if (( __after_dd )); then
+                __pos+=("$token")
+                continue
+            fi
+            if (( __skip_next )); then
+                __skip_next=0
+                continue
+            fi
+            if [[ $token == -- ]]; then
+                __after_dd=1
+                continue
+            fi
+            case $token in
+                (-*)
+                    ;;
+                (*)
+                    __pos+=("$token")
+                    ;;
+            esac
+        done
+        local -a items
+        items=(${(f)"$(myapp --@complete=subitems -- "${__pos[@]}" 2>/dev/null)"})
+        compadd -a items
+    ;;
+    (dyn_rest)
+        local -a __pos=()
+        local __skip_next=0
+        local __after_dd=0
+        local token
+        for ((i=2; i<CURRENT; i++)); do
+            token=${words[i]}
+            if (( __after_dd )); then
+                __pos+=("$token")
+                continue
+            fi
+            if (( __skip_next )); then
+                __skip_next=0
+                continue
+            fi
+            if [[ $token == -- ]]; then
+                __after_dd=1
+                continue
+            fi
+            case $token in
+                (-*)
+                    ;;
+                (*)
+                    __pos+=("$token")
+                    ;;
+            esac
+        done
+        local -a items
+        items=(${(f)"$(myapp --@complete=subitems -- "${__pos[@]}" 2>/dev/null)"})
+        compadd -a items
+    ;;
+    esac
+    local __status=$?
+    (( __sole_matched )) && return 0
+    return __status
+}
+
+if [ "$funcstack[1]" = "_myapp" ]; then
+    _myapp "$@"
+else
+    compdef _myapp myapp
+fi

@@ -15,7 +15,7 @@ func GenerateBash(g *Generator) (string, error) {
 
 	command := g.AppName
 	funcName := "_" + strings.ReplaceAll(command, "-", "_")
-	bashWriteWordWrapper(&sb, funcName)
+	bashWriteWordWrapper(&sb, funcName, len(g.SoleArgs) > 0)
 	cmdName := bashCmdNameFromApp(command)
 	rootSpecs := SortVisibleSpecs(g.Specs)
 	inheritedSpecs := persistentSpecs(g.Specs)
@@ -97,6 +97,10 @@ func GenerateBash(g *Generator) (string, error) {
 		bashWriteDynamicHelper(&sb, dynFn)
 	}
 
+	if len(g.SoleArgs) > 0 {
+		bashWriteSoleArgsHelper(&sb, funcName, g.SoleArgs)
+	}
+
 	if fwdFn != "" {
 		bashWriteForwardedFlagsHelper(&sb, fwdFn, allForwardableSpecs(g))
 	}
@@ -114,10 +118,17 @@ fi
 
 // bashWriteWordWrapper reconstructs arguments split by Bash's word breaks and
 // converts whole-argument candidates to the fragment Readline will replace.
-func bashWriteWordWrapper(sb *strings.Builder, funcName string) {
+func bashWriteWordWrapper(sb *strings.Builder, funcName string, soleArgs bool) {
+	// The sole-args helper runs after the main completion on both paths so
+	// it can see what that completion produced.
+	directCall, wrappedCall := "", ""
+	if soleArgs {
+		directCall = "\n        " + funcName + "_sole_args"
+		wrappedCall = "\n    " + funcName + "_sole_args"
+	}
 	fmt.Fprintf(sb, `%[1]s() {
     if [[ -z ${COMP_LINE+x} ]]; then
-        %[1]s_complete "$@"
+        %[1]s_complete "$@"%[3]s
         return
     fi
     local remaining="$COMP_LINE" fragment index joined=0 consumed suffix
@@ -151,7 +162,7 @@ func bashWriteWordWrapper(sb *strings.Builder, funcName string) {
     # the caller's completion state or the shell's word-break settings.
     local -a COMP_WORDS=("${words[@]}")
     local COMP_CWORD=$joined
-    %[1]s_complete "$1" "$current" "$previous"
+    %[1]s_complete "$1" "$current" "$previous"%[2]s
     local candidate
     local -a replies=()
     for candidate in "${COMPREPLY[@]}"; do
@@ -165,7 +176,7 @@ func bashWriteWordWrapper(sb *strings.Builder, funcName string) {
     COMPREPLY=("${replies[@]}")
 }
 
-`, funcName)
+`, funcName, wrappedCall, directCall)
 }
 
 // bashForwardHelperName returns the name of the shared forwarded-flags helper
@@ -716,4 +727,25 @@ func bashWriteSubcmdCases(
 		nextInherited := appendSpecs(inheritedSpecs, persistentSpecs(sub.Specs))
 		bashWriteSubcmdCases(g, sb, sub.Subs, childCmd, nextInherited, depth+1)
 	}
+}
+
+// bashWriteSoleArgsHelper emits the helper that adds sole arguments to the
+// replies when completing the first word. With an empty word and no other
+// candidates it adds nothing, so Readline's default file completion still
+// applies.
+func bashWriteSoleArgsHelper(sb *strings.Builder, funcName string, soleArgs []ValueDesc) {
+	words := make([]string, len(soleArgs))
+	for i, sa := range soleArgs {
+		words[i] = sa.Value
+	}
+	fmt.Fprintf(sb, `
+%s_sole_args() {
+    (( COMP_CWORD == 1 )) || return 0
+    local cur=${COMP_WORDS[COMP_CWORD]-}
+    if [[ -z ${cur} && ${#COMPREPLY[@]} -eq 0 ]]; then
+        return 0
+    fi
+    COMPREPLY+=($(compgen -W "%s" -- "${cur}"))
+}
+`, funcName, strings.Join(words, " "))
 }

@@ -23,6 +23,27 @@ func genDynamicArgs() *complete.Generator {
 	}
 }
 
+func genSoleArgs() *complete.Generator {
+	return &complete.Generator{
+		AppName: "myapp",
+		SoleArgs: []complete.ValueDesc{
+			{Value: "+update", Desc: "Update to the latest version"},
+		},
+		Specs: []complete.Spec{
+			{LongFlag: "verbose", ShortFlag: "v", Terse: "Verbose output"},
+		},
+	}
+}
+
+func genSoleArgsDynamic() *complete.Generator {
+	gen := genDynamicArgs()
+	gen.SoleArgs = []complete.ValueDesc{
+		{Value: "+update", Desc: "Update to the latest version"},
+		{Value: "+version"},
+	}
+	return gen
+}
+
 func genEnum() *complete.Generator {
 	return &complete.Generator{
 		AppName: "myapp",
@@ -522,6 +543,8 @@ func TestGolden(t *testing.T) {
 		"positionaldynamicargs":   genPositionalDynamicArgs(),
 		"repeatedsubcommands":     genRepeatedSubcommandNames(),
 		"sharedflags":             genSharedFlags(),
+		"soleargs":                genSoleArgs(),
+		"soleargsdynamic":         genSoleArgsDynamic(),
 		"subcommands":             genSubcommands(),
 		"subdynamicargs":          genSubDynamicArgs(),
 		"valuedesc":               genValueDesc(),

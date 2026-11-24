@@ -3,6 +3,8 @@ package complete
 import (
 	"fmt"
 	"strings"
+
+	xstrings "github.com/gechr/x/strings"
 )
 
 const zshDefaultCompleter = "_default"
@@ -43,6 +45,8 @@ _%[2]s() {
 		fmt.Fprintf(&sb, "    local -a __fwd=()\n    %s\n", fwdFn)
 	}
 
+	zshWriteSoleArgs(&sb, g.SoleArgs)
+
 	if len(sortedSubs) > 0 {
 		zshWriteArguments(
 			g,
@@ -72,6 +76,7 @@ _%[2]s() {
 		)
 	}
 
+	zshWriteSoleArgsReturn(&sb, g.SoleArgs)
 	fmt.Fprint(&sb, "}\n")
 
 	if fwdFn := zshForwardHelperName(g); fwdFn != "" {
@@ -637,4 +642,39 @@ func zshExtGlob(ext string) string {
 		return "*." + ext
 	}
 	return "*.{" + ext + "}"
+}
+
+// zshWriteSoleArgs offers each sole argument when completing the first word,
+// alongside whatever _arguments contributes for that position. CURRENT is
+// checked here, before _arguments rewrites it for subcommand arguments.
+func zshWriteSoleArgs(sb *strings.Builder, soleArgs []ValueDesc) {
+	if len(soleArgs) == 0 {
+		return
+	}
+	sb.WriteString("    local __sole_matched=0\n")
+	sb.WriteString("    if (( CURRENT == 2 )); then\n")
+	sb.WriteString("        local -a __sole_args=(\n")
+	for _, sa := range soleArgs {
+		entry := zshEscapeHelp(sa.Value)
+		if !xstrings.IsBlank(sa.Desc) {
+			entry += ":" + zshEscapeHelp(sa.Desc)
+		}
+		fmt.Fprintf(sb, "            '%s'\n", entry)
+	}
+	sb.WriteString("        )\n")
+	sb.WriteString("        _describe -t sole-args 'arguments' __sole_args && __sole_matched=1\n")
+	sb.WriteString("    fi\n")
+}
+
+// zshWriteSoleArgsReturn ends the root function with success when a sole
+// argument matched, even if _arguments found nothing (as on a flag-only CLI).
+// A failure status would otherwise let later completers run on top of the
+// sole-argument match. Without a match, the function's existing status stands.
+func zshWriteSoleArgsReturn(sb *strings.Builder, soleArgs []ValueDesc) {
+	if len(soleArgs) == 0 {
+		return
+	}
+	sb.WriteString("    local __status=$?\n")
+	sb.WriteString("    (( __sole_matched )) && return 0\n")
+	sb.WriteString("    return __status\n")
 }

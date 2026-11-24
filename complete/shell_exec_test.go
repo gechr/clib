@@ -569,3 +569,229 @@ func TestShellExec_Nu(t *testing.T) {
 		})
 	}
 }
+
+// driveFishCandidates sources the fish completion and returns the candidate
+// values fish offers for line, without their descriptions.
+func driveFishCandidates(t *testing.T, gen *complete.Generator, line string) []string {
+	t.Helper()
+	fish := lookShell(t, "fish")
+	dir, scriptPath, logPath := completionEnv(t, gen, "fish")
+
+	driver := "source " + shellQuote(scriptPath) + "\ncomplete -C " + shellQuote(line) + "\n"
+	cmd := exec.Command(fish, "--no-config", "-c", driver)
+	cmd.Env = shellEnv(dir, logPath)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+
+	var got []string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		value, _, _ := strings.Cut(line, "\t")
+		got = append(got, value)
+	}
+	return got
+}
+
+// TestShellExec_SoleArgs locks that sole arguments are offered only for the
+// first word, alongside the root's other first-word candidates.
+func TestShellExec_SoleArgs(t *testing.T) {
+	flagOnly := genSoleArgs()
+	dynamic := genSoleArgsDynamic()
+	stub := "#!/usr/bin/env bash\necho candidate\n"
+
+	t.Run("bash", func(t *testing.T) {
+		require.Equal(t,
+			[]string{"+update"},
+			driveBashReplies(t, flagOnly, stub, []string{"myapp", "+u"}),
+		)
+		require.Equal(t,
+			[]string{"--verbose", "-v", "+update"},
+			driveBashReplies(t, flagOnly, stub, []string{"myapp", ""}),
+		)
+		require.Empty(t, driveBashReplies(t, flagOnly, stub, []string{"myapp", "-v", "+u"}))
+		require.Equal(t,
+			[]string{"--verbose", "-v", "candidate", "+update", "+version"},
+			driveBashReplies(t, dynamic, stub, []string{"myapp", ""}),
+		)
+		require.Equal(t,
+			[]string{"candidate"},
+			driveBashReplies(t, dynamic, stub, []string{"myapp", "widget", ""}),
+		)
+	})
+
+	t.Run("fish", func(t *testing.T) {
+		require.Equal(t, []string{"+update"}, driveFishCandidates(t, flagOnly, "myapp +"))
+		require.Empty(t, driveFishCandidates(t, flagOnly, "myapp -v +"))
+		require.Equal(t,
+			[]string{"+update", "+version", "candidate"},
+			driveFishCandidates(t, dynamic, "myapp "),
+		)
+		require.Equal(t,
+			[]string{"candidate"},
+			driveFishCandidates(t, dynamic, "myapp widget "),
+		)
+	})
+
+	t.Run("nu", func(t *testing.T) {
+		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, "myapp "))
+		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, "myapp +u"))
+		require.Empty(t, driveNuCandidates(t, flagOnly, "myapp -v "))
+		// A tab separates words just like a space.
+		require.Empty(t, driveNuCandidates(t, flagOnly, "myapp -v\t+u"))
+
+		// A value flag named "sole" must not collide with the sole-args
+		// completer.
+		collide := genSoleArgs()
+		collide.Specs = append(collide.Specs, complete.Spec{
+			LongFlag: "sole", Terse: "Sole", HasArg: true, Values: []string{"alpha", "bravo"},
+		})
+		require.Equal(t, []string{"+update"}, driveNuCandidates(t, collide, "myapp +u"))
+		require.Equal(t, []string{"alpha", "bravo"}, driveNuCandidates(t, collide, "myapp --sole "))
+		require.Equal(t,
+			[]string{"+update", "+version", "candidate"},
+			driveNuCandidates(t, dynamic, "myapp "),
+		)
+		require.Equal(t,
+			[]string{"candidate"},
+			driveNuCandidates(t, dynamic, "myapp widget "),
+		)
+	})
+}
+
+// drivePwshCandidates sources the PowerShell completion and returns the
+// completion texts for line with the cursor at column cursor.
+func drivePwshCandidates(t *testing.T, gen *complete.Generator, line string, cursor int) []string {
+	t.Helper()
+	pwsh := lookShell(t, "pwsh")
+	dir, scriptPath, logPath := completionEnv(t, gen, "pwsh")
+	// PowerShell dot-sources only files with a .ps1 extension.
+	ps1Path := strings.TrimSuffix(scriptPath, filepath.Ext(scriptPath)) + ".ps1"
+	require.NoError(t, os.Rename(scriptPath, ps1Path))
+	scriptPath = ps1Path
+
+	driver := strings.Join([]string{
+		". " + shellQuote(scriptPath),
+		"$r = TabExpansion2 -inputScript " + shellQuote(line) + " -cursorColumn " +
+			strconv.Itoa(cursor),
+		"$r.CompletionMatches | ForEach-Object { $_.CompletionText }",
+	}, "\n")
+	cmd := exec.Command(pwsh, "-NoProfile", "-NonInteractive", "-Command", driver)
+	cmd.Env = shellEnv(dir, logPath)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+
+	var got []string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			got = append(got, line)
+		}
+	}
+	return got
+}
+
+// TestShellExec_PwshSoleArgsMidLine locks that PowerShell decides "first
+// argument" from the cursor, so words after the cursor do not suppress sole
+// arguments and words before it do.
+func TestShellExec_PwshSoleArgsMidLine(t *testing.T) {
+	gen := genSoleArgs()
+	require.Equal(t, []string{"+update"}, drivePwshCandidates(t, gen, "myapp +u", 8))
+	require.Equal(t, []string{"+update"}, drivePwshCandidates(t, gen, "myapp +u --verbose", 8))
+	require.Empty(t, drivePwshCandidates(t, gen, "myapp --verbose +u", 18))
+}
+
+// TestShellExec_BashSoleArgsInteractive drives the COMP_LINE path of the Bash
+// word wrapper, which readline uses, including a cursor partway through the
+// first word with another argument after it.
+func TestShellExec_BashSoleArgsInteractive(t *testing.T) {
+	tests := []struct {
+		name  string
+		line  string
+		tail  string
+		words []string
+		cur   string
+		want  string
+	}{
+		{
+			name:  "end of line",
+			line:  "myapp +u",
+			words: []string{"myapp", "+u"},
+			cur:   "+u",
+			want:  "+update",
+		},
+		{
+			name:  "mid-line",
+			line:  "myapp +u",
+			tail:  "pd --verbose",
+			words: []string{"myapp", "+upd", "--verbose"},
+			cur:   "+u",
+			want:  "+update",
+		},
+		{
+			name:  "second word",
+			line:  "myapp --verbose +u",
+			words: []string{"myapp", "--verbose", "+u"},
+			cur:   "+u",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, scriptPath, logPath := completionEnv(t, genSoleArgs(), "bash")
+			quoted := make([]string, len(tc.words))
+			for i, word := range tc.words {
+				quoted[i] = shellQuote(word)
+			}
+			driver := strings.Join([]string{
+				"source " + shellQuote(scriptPath),
+				"COMP_LINE=" + shellQuote(tc.line+tc.tail),
+				"COMP_POINT=" + strconv.Itoa(len(tc.line)),
+				"COMP_WORDS=(" + strings.Join(quoted, " ") + ")",
+				"COMP_CWORD=" + strconv.Itoa(strings.Count(tc.line, " ")),
+				"_myapp myapp " + shellQuote(tc.cur) + " ''",
+				`if ((${#COMPREPLY[@]})); then printf '%s\n' "${COMPREPLY[@]}"; fi`,
+			}, "\n")
+			cmd := exec.Command(lookShell(t, "bash"), "--norc", "-c", driver)
+			cmd.Env = shellEnv(dir, logPath)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", out)
+			require.Equal(t, tc.want, strings.TrimSuffix(string(out), "\n"))
+		})
+	}
+}
+
+// TestShellExec_ZshSoleArgsStatus locks the root function's exit status with
+// _describe and _arguments stubbed: a sole-argument match succeeds even when
+// _arguments finds nothing, and otherwise the _arguments status stands.
+func TestShellExec_ZshSoleArgsStatus(t *testing.T) {
+	zsh := lookShell(t, "zsh")
+	tests := []struct {
+		name     string
+		current  int
+		describe int
+		want     string
+	}{
+		{name: "sole match", current: 2, describe: 0, want: "0"},
+		{name: "no sole match", current: 2, describe: 1, want: "1"},
+		{name: "second word", current: 3, describe: 0, want: "1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, scriptPath, logPath := completionEnv(t, genSoleArgs(), "zsh")
+			driver := strings.Join([]string{
+				"source " + shellQuote(scriptPath) + " 2>/dev/null",
+				"_describe() { return " + strconv.Itoa(tc.describe) + "; }",
+				"_arguments() { return 1; }",
+				"words=(myapp '' '')",
+				"CURRENT=" + strconv.Itoa(tc.current),
+				"_myapp",
+				"print -r -- $?",
+			}, "\n")
+			cmd := exec.Command(zsh, "-f", "-c", driver)
+			cmd.Env = shellEnv(dir, logPath)
+			out, err := cmd.Output()
+			require.NoError(t, err)
+			require.Equal(t, tc.want, strings.TrimSpace(string(out)))
+		})
+	}
+}

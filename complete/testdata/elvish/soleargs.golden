@@ -1,0 +1,19 @@
+# myapp Elvish completion
+
+use str
+use re
+
+set edit:completion:arg-completer['myapp'] = {|@words|
+    var n = (count $words)
+    var cur = $words[-1]
+    var prior = $words[1..(- $n 1)]
+    var command = 'myapp'
+    if (== $n 2) {
+        edit:complex-candidate '+update' &display='+update  Update to the latest version'
+    }
+
+    if (eq $command 'myapp') {
+        edit:complex-candidate '--verbose' &display='--verbose  Verbose output'
+        edit:complex-candidate '-v' &display='-v  Verbose output'
+    }
+}

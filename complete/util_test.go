@@ -120,3 +120,36 @@ func TestValidateGenerator_SpecIdentifiers(t *testing.T) {
 		require.EqualError(t, err, `Extension contains unsafe characters: "$bad"`)
 	})
 }
+
+func TestValidateGenerator_SoleArgs(t *testing.T) {
+	tests := []struct {
+		value string
+		err   string
+	}{
+		{value: "+update"},
+		{value: "+self.update@v2"},
+		{value: "plain"},
+		{value: "-update", err: `SoleArgs contains an invalid value: "-update"`},
+		{value: "", err: `SoleArgs contains an invalid value: ""`},
+		{value: "+up date", err: `SoleArgs contains an invalid value: "+up date"`},
+		{value: "+up;date", err: `SoleArgs contains an invalid value: "+up;date"`},
+		{value: "+up'date", err: `SoleArgs contains an invalid value: "+up'date"`},
+		{value: `+up"date`, err: `SoleArgs contains an invalid value: "+up\"date"`},
+		{value: "+up$date", err: `SoleArgs contains an invalid value: "+up$date"`},
+		{value: "+up:date", err: `SoleArgs contains an invalid value: "+up:date"`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.value, func(t *testing.T) {
+			g := &complete.Generator{
+				AppName:  "app",
+				SoleArgs: []complete.ValueDesc{{Value: tc.value}},
+			}
+			err := complete.ValidateGenerator(g)
+			if tc.err == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tc.err)
+		})
+	}
+}

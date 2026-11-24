@@ -3,6 +3,8 @@ package complete
 import (
 	"fmt"
 	"strings"
+
+	xstrings "github.com/gechr/x/strings"
 )
 
 // GenerateNu generates a Nushell completion script.
@@ -50,6 +52,7 @@ func GenerateNu(g *Generator) (string, error) {
 		g.HasMaxPositionalArgs,
 		g.MaxPositionalArgs,
 		1,
+		g.SoleArgs,
 	)
 	nuEmitSubs(
 		&sb,
@@ -119,13 +122,18 @@ func nuPositionalsName(id string) string {
 }
 func nuNoArgsName(id string) string { return "_" + id + "_no_args" }
 
+// nuSoleArgsName names the root's sole-args completer. The "_<id>_" prefix
+// keeps it apart from the "nu-complete <app> <flag>" value completers, which
+// a flag named after it would otherwise collide with.
+func nuSoleArgsName(id string) string { return "_" + id + "_sole_args" }
+
 // nuHasArglessCommand reports whether any command in the tree takes no
 // completable positionals, and so needs the no-op rest completer that
 // suppresses Nushell's file-completion fallback.
 func nuHasArglessCommand(g *Generator) bool {
 	// The root never declares path args (see GenerateNu), so it is argless
 	// whenever it has no positional dynamic args.
-	if len(g.DynamicArgs) == 0 {
+	if len(g.DynamicArgs) == 0 && len(g.SoleArgs) == 0 {
 		return true
 	}
 	return anySpecInTree(nil, g.Subs, nil, func(sub SubSpec) bool {
@@ -192,6 +200,7 @@ func nuEmitSubs(
 			sub.HasMaxPositionalArgs,
 			sub.MaxPositionalArgs,
 			depth,
+			nil,
 		)
 
 		if len(sub.Subs) == 0 {
@@ -217,6 +226,7 @@ func nuEmitCommand(
 	hasMax bool,
 	maxPos int,
 	depth int,
+	soleArgs []ValueDesc,
 ) {
 	for _, spec := range specs {
 		if nuNeedsValueCompleter(spec) {
@@ -226,8 +236,11 @@ func nuEmitCommand(
 	if len(dynamicArgs) > 0 {
 		nuWriteArgsCompleter(sb, g, names, specs, dynamicArgs, hasMax, maxPos, depth)
 	}
+	if len(soleArgs) > 0 {
+		nuWriteSoleCompleter(sb, names, soleArgs, len(dynamicArgs) > 0)
+	}
 
-	nuWriteExtern(sb, names, terse, specs, pathArgs, dynamicArgs)
+	nuWriteExtern(sb, names, terse, specs, pathArgs, dynamicArgs, len(soleArgs) > 0)
 }
 
 // nuWriteExtern emits a single `extern` signature.
@@ -242,6 +255,7 @@ func nuWriteExtern(
 	specs []Spec,
 	pathArgs bool,
 	dynamicArgs []string,
+	soleArgs bool,
 ) {
 	sb.WriteString("\n")
 	if terse != "" {
@@ -252,6 +266,8 @@ func nuWriteExtern(
 		fmt.Fprintf(sb, "    %s\n", nuFlagLine(names, spec))
 	}
 	switch {
+	case soleArgs:
+		fmt.Fprintf(sb, "    ...rest: string@%s\n", nuName(nuSoleArgsName(nuID(names[0]))))
 	case len(dynamicArgs) > 0:
 		fmt.Fprintf(sb, "    ...rest: string@%s\n", nuName(nuCompleterName(names, "args")))
 	case pathArgs:
@@ -609,4 +625,42 @@ func nuWriteNoArgsHelper(sb *strings.Builder, id string) {
 
 func nuWritePositionalsHelper(sb *strings.Builder, id string) {
 	fmt.Fprintf(sb, nuPositionalsHelper, nuName(nuPositionalsName(id)))
+}
+
+// nuWriteSoleCompleter emits the rest completer for a command with sole
+// arguments: it offers them only while no argument precedes the cursor, and
+// otherwise defers to the positional dynamic-args completer when there is one.
+func nuWriteSoleCompleter(
+	sb *strings.Builder,
+	names []string,
+	soleArgs []ValueDesc,
+	hasDynamicArgs bool,
+) {
+	fmt.Fprintf(sb, "\ndef %s [context: string] {\n", nuName(nuSoleArgsName(nuID(names[0]))))
+	// Split on any whitespace: the line may separate words with tabs.
+	sb.WriteString("    let trailing = ($context =~ '\\s$')\n")
+	sb.WriteString(
+		"    let toks0 = [ ...($context | split row -r '\\s+' | where {|x| $x != \"\" } | skip 1) ]\n",
+	)
+	sb.WriteString("    let toks = (if $trailing { $toks0 } else { $toks0 | drop 1 })\n")
+	if hasDynamicArgs {
+		fmt.Fprintf(sb, "    let rest = (%s $context)\n", nuCompleterName(names, "args"))
+	} else {
+		sb.WriteString("    let rest = []\n")
+	}
+	sb.WriteString("    if ($toks | is-empty) {\n        [\n")
+	for _, sa := range soleArgs {
+		if xstrings.IsBlank(sa.Desc) {
+			fmt.Fprintf(sb, "            {value: %s}\n", nuQuote(sa.Value))
+			continue
+		}
+		fmt.Fprintf(
+			sb,
+			"            {value: %s, description: %s}\n",
+			nuQuote(sa.Value),
+			nuQuote(sa.Desc),
+		)
+	}
+	sb.WriteString("        ] | append ($rest | each {|v| {value: $v} })\n")
+	sb.WriteString("    } else {\n        $rest\n    }\n}\n")
 }

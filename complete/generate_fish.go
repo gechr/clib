@@ -4,6 +4,8 @@ package complete
 import (
 	"fmt"
 	"strings"
+
+	xstrings "github.com/gechr/x/strings"
 )
 
 // GenerateFish generates a fish shell completion script.
@@ -104,7 +106,31 @@ complete -c %s -a "(%s)" -f
 		}
 	}
 
+	fishWriteSoleArgs(g, &sb, tokenFn)
+
 	return sb.String(), nil
+}
+
+// fishWriteSoleArgs offers each sole argument only while nothing follows the
+// command name on the line.
+func fishWriteSoleArgs(g *Generator, sb *strings.Builder, tokenFn string) {
+	if len(g.SoleArgs) == 0 {
+		return
+	}
+	sb.WriteString("\n")
+	for _, sa := range g.SoleArgs {
+		fmt.Fprintf(
+			sb,
+			"complete -c %s -n 'test (count (%s)) -eq 1' -a '%s'",
+			g.AppName,
+			tokenFn,
+			sa.Value,
+		)
+		if !xstrings.IsBlank(sa.Desc) {
+			fmt.Fprintf(sb, " -d \"%s\"", fishEscapeString(sa.Desc))
+		}
+		sb.WriteString("\n")
+	}
 }
 
 // fishLookupFuncName returns the function name for a flag in the given subcommand
@@ -152,7 +178,8 @@ func fishForwardHelperName(g *Generator) string {
 }
 
 func fishTokensHelperName(g *Generator) string {
-	if len(g.Subs) == 0 && !forwardingActive(g) && len(g.DynamicArgs) == 0 {
+	if len(g.Subs) == 0 && !forwardingActive(g) && len(g.DynamicArgs) == 0 &&
+		len(g.SoleArgs) == 0 {
 		return ""
 	}
 	return fmt.Sprintf("__%s_tokens", fishFuncName(g.AppName))

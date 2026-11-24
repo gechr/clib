@@ -53,6 +53,15 @@ func GenerateElvish(g *Generator) (string, error) {
 		sb.WriteString("    if (> (count $prior) 0) { set prev = $prior[-1] }\n")
 	}
 
+	if len(g.SoleArgs) > 0 {
+		// Sole arguments stand alone, so offer them only for the first word.
+		sb.WriteString("    if (== $n 2) {\n")
+		for _, sa := range g.SoleArgs {
+			elvCand(&sb, "        ", sa.Value, sa.Desc)
+		}
+		sb.WriteString("    }\n")
+	}
+
 	sb.WriteString("\n")
 	for i, ctx := range contexts {
 		elvWriteArm(&sb, g, ctx, i == 0)

@@ -163,8 +163,11 @@ type Generator struct {
 	IncludeHidden        bool // offer hidden flags as completions instead of omitting them
 	MaxPositionalArgs    int
 	Order                Order
-	Specs                []Spec
-	Subs                 []SubSpec
+	// SoleArgs are literal words offered only as the first argument, for
+	// arguments that must stand alone on the command line (e.g. "+update").
+	SoleArgs []ValueDesc
+	Specs    []Spec
+	Subs     []SubSpec
 }
 
 // NewGenerator creates a Generator for the named application.
