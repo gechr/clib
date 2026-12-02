@@ -628,8 +628,10 @@ func nuWritePositionalsHelper(sb *strings.Builder, id string) {
 }
 
 // nuWriteSoleCompleter emits the rest completer for a command with sole
-// arguments: it offers them only while no argument precedes the cursor, and
-// otherwise defers to the positional dynamic-args completer when there is one.
+// arguments: it offers them only while no argument precedes the cursor and the
+// word under it is a non-empty prefix of one, and otherwise defers to the
+// positional dynamic-args completer when there is one. An empty word gets no
+// sole arguments, so pressing tab after the command never inserts one.
 func nuWriteSoleCompleter(
 	sb *strings.Builder,
 	names []string,
@@ -643,12 +645,16 @@ func nuWriteSoleCompleter(
 		"    let toks0 = [ ...($context | split row -r '\\s+' | where {|x| $x != \"\" } | skip 1) ]\n",
 	)
 	sb.WriteString("    let toks = (if $trailing { $toks0 } else { $toks0 | drop 1 })\n")
+	// Strip surrounding quotes so a quoted first word ("+u" or "+u) compares
+	// by its value. Sole arguments cannot contain quotes.
+	sb.WriteString("    let cur = (if $trailing { \"\" } else { $toks0 | last | default \"\" }\n")
+	sb.WriteString("        | str replace -r '^[\"\\x27`]' '' | str replace -r '[\"\\x27`]$' '')\n")
 	if hasDynamicArgs {
 		fmt.Fprintf(sb, "    let rest = (%s $context)\n", nuCompleterName(names, "args"))
 	} else {
 		sb.WriteString("    let rest = []\n")
 	}
-	sb.WriteString("    if ($toks | is-empty) {\n        [\n")
+	sb.WriteString("    if (($toks | is-empty) and ($cur != \"\")) {\n        [\n")
 	for _, sa := range soleArgs {
 		if xstrings.IsBlank(sa.Desc) {
 			fmt.Fprintf(sb, "            {value: %s}\n", nuQuote(sa.Value))
@@ -661,6 +667,7 @@ func nuWriteSoleCompleter(
 			nuQuote(sa.Desc),
 		)
 	}
-	sb.WriteString("        ] | append ($rest | each {|v| {value: $v} })\n")
+	sb.WriteString("        ] | where {|s| $s.value | str starts-with $cur }\n")
+	sb.WriteString("        | append ($rest | each {|v| {value: $v} })\n")
 	sb.WriteString("    } else {\n        $rest\n    }\n}\n")
 }

@@ -88,9 +88,7 @@ _myapp_complete() {
 _myapp_sole_args() {
     (( COMP_CWORD == 1 )) || return 0
     local cur=${COMP_WORDS[COMP_CWORD]-}
-    if [[ -z ${cur} && ${#COMPREPLY[@]} -eq 0 ]]; then
-        return 0
-    fi
+    [[ -n ${cur} ]] || return 0
     COMPREPLY+=($(compgen -W "+update" -- "${cur}"))
 }
 

@@ -252,7 +252,7 @@ Use `complete.WithOrder(complete.OrderKeep)` to make keep-order the generator de
 
 Flags hidden from `--help` are omitted from completions by default. Use `complete-hidden` (Kong) or `FlagExtra.CompleteHidden` (Cobra/urfave) to still offer a specific hidden flag as a completion, or `complete.WithIncludeHidden()` to offer every hidden flag across the command tree.
 
-Set `Generator.SoleArgs` to offer literal words, such as `+update`, that must stand alone on the command line. Each one is offered only as the first argument, alongside the root's other first-word candidates. Values may contain `+` but must not start with `-`.
+Set `Generator.SoleArgs` to offer literal words, such as `+update`, that must stand alone on the command line. Each one is offered only as the first argument, alongside the root's other first-word candidates, and only once the typed word is a non-empty prefix of it: pressing tab after the command name never offers one, but typing `+` does. Values may contain `+` but must not start with `-`.
 
 #### Native Cobra completions
 

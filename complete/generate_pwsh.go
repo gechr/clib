@@ -91,18 +91,27 @@ func GeneratePwsh(g *Generator) (string, error) {
 		// Sole arguments stand alone, so offer them only for the first word:
 		// no argument may end before the cursor. Counting by offset rather
 		// than element count keeps words after the cursor out of the check.
+		// An empty word gets none, so pressing tab after the command never
+		// inserts one. Each is gated on an ordinal prefix match because the
+		// final -like filter ignores case and expands wildcards.
 		sb.WriteString("    $argsBeforeCursor = @($commandElements | Select-Object -Skip 1 |\n")
 		sb.WriteString("        Where-Object { $_.Extent.EndOffset -lt $cursorPosition })\n")
-		sb.WriteString("    if ($argsBeforeCursor.Count -eq 0) {\n")
+		sb.WriteString("    if ($wordToComplete -ne '' -and $argsBeforeCursor.Count -eq 0) {\n")
 		for _, sa := range g.SoleArgs {
+			fmt.Fprintf(
+				&sb,
+				"        if ('%s'.StartsWith($wordToComplete, [StringComparison]::Ordinal)) {\n",
+				sa.Value,
+			)
 			pwshResult(
 				&sb,
-				"        $completions += ",
+				"            $completions += ",
 				sa.Value,
 				sa.Value,
 				"ParameterValue",
 				pwshTooltip(sa.Value, sa.Desc),
 			)
+			sb.WriteString("        }\n")
 		}
 		sb.WriteString("    }\n\n")
 	}

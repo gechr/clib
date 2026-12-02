@@ -645,24 +645,35 @@ func zshExtGlob(ext string) string {
 }
 
 // zshWriteSoleArgs offers each sole argument when completing the first word,
-// alongside whatever _arguments contributes for that position. CURRENT is
-// checked here, before _arguments rewrites it for subcommand arguments.
+// alongside whatever _arguments contributes for that position. It offers one
+// only once the word is a non-empty prefix of it, so pressing tab after the
+// command name never inserts one. The quoted "$PREFIX" in the pattern matches
+// literally, and the check runs before any matcher-list can widen the match.
+// CURRENT is checked here, before _arguments rewrites it for subcommand
+// arguments.
 func zshWriteSoleArgs(sb *strings.Builder, soleArgs []ValueDesc) {
 	if len(soleArgs) == 0 {
 		return
 	}
 	sb.WriteString("    local __sole_matched=0\n")
-	sb.WriteString("    if (( CURRENT == 2 )); then\n")
-	sb.WriteString("        local -a __sole_args=(\n")
+	sb.WriteString("    if (( CURRENT == 2 )) && [[ -n $PREFIX ]]; then\n")
+	sb.WriteString("        local -a __sole_args=()\n")
 	for _, sa := range soleArgs {
 		entry := zshEscapeHelp(sa.Value)
 		if !xstrings.IsBlank(sa.Desc) {
 			entry += ":" + zshEscapeHelp(sa.Desc)
 		}
-		fmt.Fprintf(sb, "            '%s'\n", entry)
+		fmt.Fprintf(
+			sb,
+			"        [[ '%s' == \"$PREFIX\"* ]] && __sole_args+=('%s')\n",
+			sa.Value,
+			entry,
+		)
 	}
-	sb.WriteString("        )\n")
-	sb.WriteString("        _describe -t sole-args 'arguments' __sole_args && __sole_matched=1\n")
+	sb.WriteString("        (( ${#__sole_args} )) &&\n")
+	sb.WriteString(
+		"            _describe -t sole-args 'arguments' __sole_args && __sole_matched=1\n",
+	)
 	sb.WriteString("    fi\n")
 }
 

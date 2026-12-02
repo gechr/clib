@@ -165,6 +165,7 @@ type Generator struct {
 	Order                Order
 	// SoleArgs are literal words offered only as the first argument, for
 	// arguments that must stand alone on the command line (e.g. "+update").
+	// Each is offered only once the typed word is a non-empty prefix of it.
 	SoleArgs []ValueDesc
 	Specs    []Spec
 	Subs     []SubSpec

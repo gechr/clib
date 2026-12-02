@@ -19,8 +19,10 @@ Register-ArgumentCompleter -Native -CommandName 'myapp' -ScriptBlock {
 
     $argsBeforeCursor = @($commandElements | Select-Object -Skip 1 |
         Where-Object { $_.Extent.EndOffset -lt $cursorPosition })
-    if ($argsBeforeCursor.Count -eq 0) {
-        $completions += [CompletionResult]::new('+update', '+update', [CompletionResultType]::ParameterValue, 'Update to the latest version')
+    if ($wordToComplete -ne '' -and $argsBeforeCursor.Count -eq 0) {
+        if ('+update'.StartsWith($wordToComplete, [StringComparison]::Ordinal)) {
+            $completions += [CompletionResult]::new('+update', '+update', [CompletionResultType]::ParameterValue, 'Update to the latest version')
+        }
     }
 
     $completions | Where-Object { $_.CompletionText -like "$wordToComplete*" } |

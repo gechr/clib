@@ -15,4 +15,11 @@ end
 
 complete -c myapp -s v -l verbose -d "Verbose output"
 
-complete -c myapp -n 'test (count (__myapp_tokens)) -eq 1' -a '+update' -d "Update to the latest version"
+function __myapp_sole_arg
+    set -l cur (commandline -ct | string unescape)
+    test (count (__myapp_tokens)) -eq 1
+    and test -n "$cur"
+    and test (string sub -l (string length -- "$cur") -- $argv[1]) = "$cur"
+end
+
+complete -c myapp -n '__myapp_sole_arg +update' -a '+update' -d "Update to the latest version"

@@ -111,19 +111,22 @@ complete -c %s -a "(%s)" -f
 	return sb.String(), nil
 }
 
-// fishWriteSoleArgs offers each sole argument only while nothing follows the
-// command name on the line.
+// fishWriteSoleArgs offers each sole argument only for the first word, and
+// only once that word is a non-empty prefix of it. An empty word gets no sole
+// arguments, so pressing tab after the command name never inserts one.
 func fishWriteSoleArgs(g *Generator, sb *strings.Builder, tokenFn string) {
 	if len(g.SoleArgs) == 0 {
 		return
 	}
-	sb.WriteString("\n")
+	helper := fmt.Sprintf("__%s_sole_arg", fishFuncName(g.AppName))
+	fmt.Fprintf(sb, fishSoleArgHelper, helper, tokenFn)
 	for _, sa := range g.SoleArgs {
 		fmt.Fprintf(
 			sb,
-			"complete -c %s -n 'test (count (%s)) -eq 1' -a '%s'",
+			"complete -c %s -n '%s %s' -a '%s'",
 			g.AppName,
-			tokenFn,
+			helper,
+			sa.Value,
 			sa.Value,
 		)
 		if !xstrings.IsBlank(sa.Desc) {
@@ -132,6 +135,21 @@ func fishWriteSoleArgs(g *Generator, sb *strings.Builder, tokenFn string) {
 		sb.WriteString("\n")
 	}
 }
+
+// fishSoleArgHelper succeeds when the cursor is on the first word and that
+// word is a non-empty prefix of the sole argument passed as $argv[1]. It
+// compares literally, so fish's fuzzy matching cannot offer a sole argument
+// for a word that merely appears inside it. The token is unescaped first so
+// a quoted or backslash-escaped word ("+ or \+) compares by its value.
+const fishSoleArgHelper = `
+function %[1]s
+    set -l cur (commandline -ct | string unescape)
+    test (count (%[2]s)) -eq 1
+    and test -n "$cur"
+    and test (string sub -l (string length -- "$cur") -- $argv[1]) = "$cur"
+end
+
+`
 
 // fishLookupFuncName returns the function name for a flag in the given subcommand
 // path, falling back to the default naming convention if not in the lookup.

@@ -730,9 +730,9 @@ func bashWriteSubcmdCases(
 }
 
 // bashWriteSoleArgsHelper emits the helper that adds sole arguments to the
-// replies when completing the first word. With an empty word and no other
-// candidates it adds nothing, so Readline's default file completion still
-// applies.
+// replies when completing the first word, but only once that word is a
+// non-empty prefix of one. An empty word gets no sole arguments, so pressing
+// tab after the command name never inserts one.
 func bashWriteSoleArgsHelper(sb *strings.Builder, funcName string, soleArgs []ValueDesc) {
 	words := make([]string, len(soleArgs))
 	for i, sa := range soleArgs {
@@ -742,9 +742,7 @@ func bashWriteSoleArgsHelper(sb *strings.Builder, funcName string, soleArgs []Va
 %s_sole_args() {
     (( COMP_CWORD == 1 )) || return 0
     local cur=${COMP_WORDS[COMP_CWORD]-}
-    if [[ -z ${cur} && ${#COMPREPLY[@]} -eq 0 ]]; then
-        return 0
-    fi
+    [[ -n ${cur} ]] || return 0
     COMPREPLY+=($(compgen -W "%s" -- "${cur}"))
 }
 `, funcName, strings.Join(words, " "))

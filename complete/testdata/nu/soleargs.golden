@@ -4,11 +4,14 @@ def "_myapp_sole_args" [context: string] {
     let trailing = ($context =~ '\s$')
     let toks0 = [ ...($context | split row -r '\s+' | where {|x| $x != "" } | skip 1) ]
     let toks = (if $trailing { $toks0 } else { $toks0 | drop 1 })
+    let cur = (if $trailing { "" } else { $toks0 | last | default "" }
+        | str replace -r '^["\x27`]' '' | str replace -r '["\x27`]$' '')
     let rest = []
-    if ($toks | is-empty) {
+    if (($toks | is-empty) and ($cur != "")) {
         [
             {value: '+update', description: 'Update to the latest version'}
-        ] | append ($rest | each {|v| {value: $v} })
+        ] | where {|s| $s.value | str starts-with $cur }
+        | append ($rest | each {|v| {value: $v} })
     } else {
         $rest
     }

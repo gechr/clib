@@ -8,8 +8,10 @@ set edit:completion:arg-completer['myapp'] = {|@words|
     var cur = $words[-1]
     var prior = $words[1..(- $n 1)]
     var command = 'myapp'
-    if (== $n 2) {
-        edit:complex-candidate '+update' &display='+update  Update to the latest version'
+    if (and (== $n 2) (!=s $cur '')) {
+        if (str:has-prefix '+update' $cur) {
+            edit:complex-candidate '+update' &display='+update  Update to the latest version'
+        }
     }
 
     if (eq $command 'myapp') {

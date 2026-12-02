@@ -54,10 +54,14 @@ func GenerateElvish(g *Generator) (string, error) {
 	}
 
 	if len(g.SoleArgs) > 0 {
-		// Sole arguments stand alone, so offer them only for the first word.
-		sb.WriteString("    if (== $n 2) {\n")
+		// Sole arguments stand alone, so offer them only for the first word,
+		// and only once that word is a non-empty prefix of one. An empty word
+		// gets none, so pressing tab after the command never inserts one.
+		sb.WriteString("    if (and (== $n 2) (!=s $cur '')) {\n")
 		for _, sa := range g.SoleArgs {
-			elvCand(&sb, "        ", sa.Value, sa.Desc)
+			fmt.Fprintf(&sb, "        if (str:has-prefix %s $cur) {\n", elvQuote(sa.Value))
+			elvCand(&sb, "            ", sa.Value, sa.Desc)
+			sb.WriteString("        }\n")
 		}
 		sb.WriteString("    }\n")
 	}

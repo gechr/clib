@@ -595,7 +595,8 @@ func driveFishCandidates(t *testing.T, gen *complete.Generator, line string) []s
 }
 
 // TestShellExec_SoleArgs locks that sole arguments are offered only for the
-// first word, alongside the root's other first-word candidates.
+// first word, alongside the root's other first-word candidates, and only once
+// that word is a non-empty prefix of one.
 func TestShellExec_SoleArgs(t *testing.T) {
 	flagOnly := genSoleArgs()
 	dynamic := genSoleArgsDynamic()
@@ -607,13 +608,17 @@ func TestShellExec_SoleArgs(t *testing.T) {
 			driveBashReplies(t, flagOnly, stub, []string{"myapp", "+u"}),
 		)
 		require.Equal(t,
-			[]string{"--verbose", "-v", "+update"},
+			[]string{"--verbose", "-v"},
 			driveBashReplies(t, flagOnly, stub, []string{"myapp", ""}),
 		)
 		require.Empty(t, driveBashReplies(t, flagOnly, stub, []string{"myapp", "-v", "+u"}))
 		require.Equal(t,
-			[]string{"--verbose", "-v", "candidate", "+update", "+version"},
+			[]string{"--verbose", "-v", "candidate"},
 			driveBashReplies(t, dynamic, stub, []string{"myapp", ""}),
+		)
+		require.Equal(t,
+			[]string{"+update", "+version"},
+			driveBashReplies(t, dynamic, stub, []string{"myapp", "+"}),
 		)
 		require.Equal(t,
 			[]string{"candidate"},
@@ -623,10 +628,22 @@ func TestShellExec_SoleArgs(t *testing.T) {
 
 	t.Run("fish", func(t *testing.T) {
 		require.Equal(t, []string{"+update"}, driveFishCandidates(t, flagOnly, "myapp +"))
+		require.Empty(t, driveFishCandidates(t, flagOnly, "myapp "))
+		// Fish's fuzzy matching must not offer a sole argument for a word
+		// that only appears inside it.
+		require.Empty(t, driveFishCandidates(t, flagOnly, "myapp up"))
+		require.Empty(t, driveFishCandidates(t, flagOnly, "myapp +U"))
+		// A quoted or escaped word compares by its value.
+		require.Equal(t, []string{"+update"}, driveFishCandidates(t, flagOnly, `myapp "+`))
+		require.Equal(t, []string{"+update"}, driveFishCandidates(t, flagOnly, `myapp \+`))
 		require.Empty(t, driveFishCandidates(t, flagOnly, "myapp -v +"))
 		require.Equal(t,
-			[]string{"+update", "+version", "candidate"},
+			[]string{"candidate"},
 			driveFishCandidates(t, dynamic, "myapp "),
+		)
+		require.Equal(t,
+			[]string{"+update", "+version"},
+			driveFishCandidates(t, dynamic, "myapp +"),
 		)
 		require.Equal(t,
 			[]string{"candidate"},
@@ -635,8 +652,12 @@ func TestShellExec_SoleArgs(t *testing.T) {
 	})
 
 	t.Run("nu", func(t *testing.T) {
-		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, "myapp "))
+		require.Empty(t, driveNuCandidates(t, flagOnly, "myapp "))
 		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, "myapp +u"))
+		// A quoted word compares by its value, with the cursor after the
+		// closing quote.
+		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, `myapp "+u"`))
+		require.Equal(t, []string{"+update"}, driveNuCandidates(t, flagOnly, `myapp '+u'`))
 		require.Empty(t, driveNuCandidates(t, flagOnly, "myapp -v "))
 		// A tab separates words just like a space.
 		require.Empty(t, driveNuCandidates(t, flagOnly, "myapp -v\t+u"))
@@ -650,8 +671,12 @@ func TestShellExec_SoleArgs(t *testing.T) {
 		require.Equal(t, []string{"+update"}, driveNuCandidates(t, collide, "myapp +u"))
 		require.Equal(t, []string{"alpha", "bravo"}, driveNuCandidates(t, collide, "myapp --sole "))
 		require.Equal(t,
-			[]string{"+update", "+version", "candidate"},
+			[]string{"candidate"},
 			driveNuCandidates(t, dynamic, "myapp "),
+		)
+		require.Equal(t,
+			[]string{"+update", "+version"},
+			driveNuCandidates(t, dynamic, "myapp +"),
 		)
 		require.Equal(t,
 			[]string{"candidate"},
@@ -693,9 +718,16 @@ func drivePwshCandidates(t *testing.T, gen *complete.Generator, line string, cur
 
 // TestShellExec_PwshSoleArgsMidLine locks that PowerShell decides "first
 // argument" from the cursor, so words after the cursor do not suppress sole
-// arguments and words before it do.
+// arguments and words before it do. An empty word gets none, and the prefix
+// match is ordinal: case-sensitive with no wildcards.
 func TestShellExec_PwshSoleArgsMidLine(t *testing.T) {
 	gen := genSoleArgs()
+	require.Equal(t, []string{"--verbose", "-v"}, drivePwshCandidates(t, gen, "myapp ", 6))
+	require.Empty(t, drivePwshCandidates(t, gen, "myapp +U", 8))
+	// "?u" still reaches file completion, which may match a file such as
+	// "nu" in the working directory, so only the sole argument is checked.
+	require.NotContains(t, drivePwshCandidates(t, gen, "myapp ?u", 8), "+update")
+	require.NotContains(t, drivePwshCandidates(t, gen, "myapp *", 7), "+update")
 	require.Equal(t, []string{"+update"}, drivePwshCandidates(t, gen, "myapp +u", 8))
 	require.Equal(t, []string{"+update"}, drivePwshCandidates(t, gen, "myapp +u --verbose", 8))
 	require.Empty(t, drivePwshCandidates(t, gen, "myapp --verbose +u", 18))
@@ -762,18 +794,22 @@ func TestShellExec_BashSoleArgsInteractive(t *testing.T) {
 
 // TestShellExec_ZshSoleArgsStatus locks the root function's exit status with
 // _describe and _arguments stubbed: a sole-argument match succeeds even when
-// _arguments finds nothing, and otherwise the _arguments status stands.
+// _arguments finds nothing, and otherwise the _arguments status stands. An
+// empty or non-prefix word never reaches _describe.
 func TestShellExec_ZshSoleArgsStatus(t *testing.T) {
 	zsh := lookShell(t, "zsh")
 	tests := []struct {
 		name     string
 		current  int
+		prefix   string
 		describe int
 		want     string
 	}{
-		{name: "sole match", current: 2, describe: 0, want: "0"},
-		{name: "no sole match", current: 2, describe: 1, want: "1"},
-		{name: "second word", current: 3, describe: 0, want: "1"},
+		{name: "sole match", current: 2, prefix: "+u", describe: 0, want: "0"},
+		{name: "no sole match", current: 2, prefix: "+u", describe: 1, want: "1"},
+		{name: "empty word", current: 2, describe: 0, want: "1"},
+		{name: "not a prefix", current: 2, prefix: "up", describe: 0, want: "1"},
+		{name: "second word", current: 3, prefix: "+u", describe: 0, want: "1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -784,6 +820,7 @@ func TestShellExec_ZshSoleArgsStatus(t *testing.T) {
 				"_arguments() { return 1; }",
 				"words=(myapp '' '')",
 				"CURRENT=" + strconv.Itoa(tc.current),
+				"PREFIX=" + shellQuote(tc.prefix),
 				"_myapp",
 				"print -r -- $?",
 			}, "\n")
