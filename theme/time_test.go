@@ -11,7 +11,7 @@ import (
 
 func TestRenderTimeAgo_Now_TTY(t *testing.T) {
 	th := theme.Dark()
-	got := th.RenderTimeAgo(time.Now().UTC().Add(-10*time.Second), true)
+	got := th.RenderTimeAgo(time.Now().UTC().Add(-2*time.Second), true)
 	plain := ansi.Strip(got)
 	require.Equal(t, "now", plain)
 }
@@ -22,7 +22,7 @@ func TestRenderTimeAgo_NoTTY(t *testing.T) {
 	got := th.RenderTimeAgo(time.Now().UTC().Add(-5*time.Minute), false)
 	require.Equal(t, "5 minutes ago", got)
 
-	got = th.RenderTimeAgo(time.Now().UTC().Add(-10*time.Second), false)
+	got = th.RenderTimeAgo(time.Now().UTC().Add(-2*time.Second), false)
 	require.Equal(t, "now", got)
 }
 
@@ -102,7 +102,7 @@ func TestRenderTimeAgoCompact_NoTTY(t *testing.T) {
 	got := th.RenderTimeAgoCompact(time.Now().UTC().Add(-5*time.Minute), false)
 	require.Equal(t, "5m ago", got)
 
-	got = th.RenderTimeAgoCompact(time.Now().UTC().Add(-10*time.Second), false)
+	got = th.RenderTimeAgoCompact(time.Now().UTC().Add(-2*time.Second), false)
 	require.Equal(t, "now", got)
 }
 

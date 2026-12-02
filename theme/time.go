@@ -20,12 +20,11 @@ func (th *Theme) RenderTimeAgoCompact(t time.Time, tty bool) string {
 
 func (th *Theme) renderTimeAgo(t time.Time, tty, compact bool) string {
 	now := time.Now().UTC()
-	var display string
+	opts := []human.RelativeTimeOption{human.WithNow(now)}
 	if compact {
-		display = human.FormatTimeAgoCompactFrom(t, now)
-	} else {
-		display = human.FormatTimeAgoFrom(t, now)
+		opts = append(opts, human.WithCompact())
 	}
+	display := human.FormatRelativeTime(t, opts...)
 	if !tty {
 		return display
 	}
