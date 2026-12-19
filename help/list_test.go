@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/gechr/clib/help"
 	"github.com/gechr/clib/theme"
+	"github.com/gechr/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
