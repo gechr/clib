@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/gechr/clib/cli/cobra"
 	"github.com/gechr/clib/help"
 	"github.com/gechr/clib/theme"
+	"github.com/gechr/x/ansi"
 	xslices "github.com/gechr/x/slices"
 	cobralib "github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"

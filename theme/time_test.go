@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/gechr/clib/theme"
+	"github.com/gechr/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 

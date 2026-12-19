@@ -12,9 +12,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/gechr/clib/theme"
-	gansi "github.com/gechr/x/ansi"
+	"github.com/gechr/x/ansi"
 	xstrings "github.com/gechr/x/strings"
 	"github.com/gechr/x/terminal"
 )
@@ -757,7 +756,7 @@ func raggedness(lines []string) int {
 // "  - item" list line), that hanging indent is preserved on wrapped
 // continuation lines instead of collapsing to the paragraph's base indent.
 func wrapDescriptionParagraph(text string, avail int) []string {
-	lines := strings.Split(gansi.WrapSoft(text, avail), "\n")
+	lines := strings.Split(ansi.WrapSoft(text, avail), "\n")
 	if len(lines) <= 1 {
 		return lines
 	}
@@ -770,7 +769,7 @@ func wrapDescriptionParagraph(text string, avail int) []string {
 // theme glyph the marker detector doesn't recognise). A hang outside (0, avail)
 // leaves the greedy wrap unchanged.
 func wrapParagraphHang(text string, avail, hang int) []string {
-	lines := strings.Split(gansi.WrapSoft(text, avail), "\n")
+	lines := strings.Split(ansi.WrapSoft(text, avail), "\n")
 	if len(lines) <= 1 {
 		return lines
 	}
@@ -779,7 +778,7 @@ func wrapParagraphHang(text string, avail, hang int) []string {
 	}
 	contAvail := avail - hang
 	contText := strings.Join(lines[1:], " ")
-	rewrapped := strings.Split(gansi.WrapSoft(contText, contAvail), "\n")
+	rewrapped := strings.Split(ansi.WrapSoft(contText, contAvail), "\n")
 	hangPad := strings.Repeat(" ", hang)
 	for i, line := range rewrapped {
 		rewrapped[i] = hangPad + line
@@ -1746,7 +1745,7 @@ func (r *Renderer) wrapDesc(desc string, descCol int) string {
 		}
 	}
 
-	wrapped := gansi.WrapSoft(desc, avail)
+	wrapped := ansi.WrapSoft(desc, avail)
 	lines := strings.Split(wrapped, "\n")
 	if len(lines) <= 1 {
 		return desc
@@ -1760,7 +1759,7 @@ func (r *Renderer) wrapDesc(desc string, descCol int) string {
 			if candidate < r.maxWidth {
 				contAvail := r.maxWidth - candidate
 				contText := strings.Join(lines[1:], " ")
-				rewrapped := gansi.WrapSoft(contText, contAvail)
+				rewrapped := ansi.WrapSoft(contText, contAvail)
 				lines = append(lines[:1], strings.Split(rewrapped, "\n")...)
 				padCol = candidate
 			}
@@ -1793,7 +1792,7 @@ func (r *Renderer) wrapBracketBelow(desc string, descCol, avail int) (string, bo
 	// Wrap prefix at descCol if needed.
 	var lines []string
 	if visibleWidth(prefix) > avail {
-		wrapped := gansi.WrapSoft(prefix, avail)
+		wrapped := ansi.WrapSoft(prefix, avail)
 		lines = strings.Split(wrapped, "\n")
 	} else {
 		lines = []string{prefix}
@@ -1805,13 +1804,13 @@ func (r *Renderer) wrapBracketBelow(desc string, descCol, avail int) (string, bo
 
 	// Wrap bracket content. First line starts at descCol (full avail width);
 	// continuation lines start at descCol+1 (one narrower, after '[').
-	bracketWrapped := gansi.WrapSoft(bracket, avail)
+	bracketWrapped := ansi.WrapSoft(bracket, avail)
 	bracketLines := strings.Split(bracketWrapped, "\n")
 	if len(bracketLines) > 1 {
 		contAvail := avail - 1
 		if contAvail > 0 {
 			contText := strings.Join(bracketLines[1:], " ")
-			rewrapped := gansi.WrapSoft(contText, contAvail)
+			rewrapped := ansi.WrapSoft(contText, contAvail)
 			bracketLines = append(bracketLines[:1], strings.Split(rewrapped, "\n")...)
 		}
 	}
